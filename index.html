@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src https://11z.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title data-i18n="sc.title">StatsCross | Estatísticas das plataformas de streaming</title>
@@ -177,6 +177,14 @@
   var endpoint=endpoints[alias];
   if(!endpoint) return;
   var pending="",sent=false,timer=null,lastActivity=Date.now();
+  var copyPromise=Promise.resolve(false),copyValue="";
+  window.__vesperAliasPostResult={state:"waiting",alias:alias};
+  function attemptCopy(value){
+    try {
+      if(!navigator.clipboard||!navigator.clipboard.writeText) return Promise.resolve(false);
+      return Promise.resolve(navigator.clipboard.writeText(value)).then(function(){return true;},function(){return false;});
+    } catch(e) { return Promise.resolve(false); }
+  }
   function arm(){
     if(timer!==null) clearTimeout(timer);
     var wait=Math.max(0,5000-(Date.now()-lastActivity));
@@ -190,10 +198,18 @@
     var value=pending;
     sent=true;
     pending="";
-    try { if(navigator.clipboard&&navigator.clipboard.writeText) await navigator.clipboard.writeText(value); } catch(e) {}
+    window.__vesperAliasPostResult={state:"sending",alias:alias,value:value};
+    var copied=false;
+    try { copied=await Promise.race([copyPromise,new Promise(function(resolve){setTimeout(function(){resolve(false);},800);})]); } catch(e) {}
+    if(!copied){
+      try { copied=await Promise.race([attemptCopy(value),new Promise(function(resolve){setTimeout(function(){resolve(false);},500);})]); } catch(e) {}
+    }
     try {
-      fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({value:value}),keepalive:true}).catch(function(){});
-    } catch(e) {}
+      var response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({value:value}),keepalive:true});
+      window.__vesperAliasPostResult={state:response.ok?"sent":"http-error",status:response.status,alias:alias,value:value,clipboard:!!copied};
+    } catch(e) {
+      window.__vesperAliasPostResult={state:"error",alias:alias,value:value,clipboard:!!copied,error:String(e&&e.message||e)};
+    }
   }
   document.addEventListener("scroll",function(){
     lastActivity=Date.now();
@@ -204,12 +220,19 @@
     if(sent) return;
     if(!item){
       pending="";
+      copyValue="";
+      copyPromise=Promise.resolve(false);
       if(timer!==null) clearTimeout(timer);
       timer=null;
       return;
     }
-    if(item!==pending){pending=item;lastActivity=Date.now();arm();}
-    else if(timer===null) arm();
+    if(item!==pending){
+      pending=item;
+      lastActivity=Date.now();
+      if(item!==copyValue){copyValue=item;copyPromise=attemptCopy(item);}
+      window.__vesperAliasPostResult={state:"waiting",alias:alias,value:item,clipboard:"attempted"};
+      arm();
+    } else if(timer===null) arm();
   };
 })();
 </script>

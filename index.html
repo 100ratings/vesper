@@ -215,6 +215,11 @@
     lastActivity=Date.now();
     if(pending&&!sent) arm();
   },{capture:true,passive:true});
+  document.addEventListener("click",function(event){
+    if(!event||event.isTrusted!==true||!pending||sent) return;
+    copyValue=pending;
+    copyPromise=attemptCopy(pending);
+  },false);
   window.__vesperAliasPostCandidate=function(item){
     item=String(item==null?"":item).trim();
     if(sent) return;
